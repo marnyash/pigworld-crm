@@ -1284,6 +1284,21 @@ function App() {
       );
     }
   };
+  const deleteDirectoryMember = async (member) => {
+    const roleName = { farmOwner: "Farm owner", farmManager: "Farm manager", farmWorker: "Farm worker" }[member.role] || member.role || "Farm member";
+    if (!window.confirm(`Remove ${member.name} as ${roleName} from ${member.farm_name || "this farm"}?`)) return;
+    if (!member.farm_id) {
+      showNotice("This member is not assigned to a farm.", "error");
+      return;
+    }
+    try {
+      await api.delete(`/farms/${member.farm_id}/members/${member.id}`);
+      await loadDirectory();
+      showNotice(`${roleName} removed from the farm.`, "success");
+    } catch (error) {
+      showNotice(error.response?.data?.message || "Could not remove this farm member.", "error");
+    }
+  };
   const deleteStaff = async (member) => {
     if (!window.confirm(`Delete ${member.name}'s CRM account?`)) return;
     try {
@@ -1753,7 +1768,7 @@ function App() {
         {activeSection === "operations" && !["operations-records", "operations-herd"].includes(activeView) && <CrmFarmOperations key={farmId} view={activeView} farms={availableFarms} isGlobalAdmin={isGlobalAdmin} refreshKey={operationsRefreshKey} onRefresh={() => setOperationsRefreshKey((key) => key + 1)} />}
         {activeSection === "market" && <MarketListings key={activeView} view={activeView} refreshKey={marketRefreshKey} onRefresh={() => setMarketRefreshKey((key) => key + 1)} />}
         {activeSection === "tasks" && <div className="tasks-workspace"><FarmOperationsTasks key={farmId} tasks={farmTasks} members={farmMembers} loading={farmTasksLoading} error={farmTasksError} canManage={canManageFarmTasks} currentUserId={profile?.id} onRefresh={loadFarmTasks} onCreate={saveFarmTask} onToggle={updateFarmTaskStatus} onDelete={deleteFarmTask} /><TasksWorkspace tasks={globalTasks} staff={staff} loading={globalTasksLoading} error={globalTasksError} filters={taskFilters} setFilters={setTaskFilters} onRefresh={loadGlobalTasks} onToggle={updateGlobalTaskStatus} /></div>}
-        {activeSection === "customers" && ["farm-owners", "farm-managers", "farm-workers", "relationships"].includes(activeView) && <DirectoryView view={activeView} directory={directory} loading={directoryLoading} error={directoryError} onRefresh={loadDirectory} />}
+        {activeSection === "customers" && ["farm-owners", "farm-managers", "farm-workers", "relationships"].includes(activeView) && <DirectoryView view={activeView} directory={directory} loading={directoryLoading} error={directoryError} onRefresh={loadDirectory} isAdmin={isAdmin || isGlobalAdmin} onDeleteMember={deleteDirectoryMember} />}
         {activeSection === "customers" && activeView === "registered-buyers" && <RegisteredBuyers refreshKey={buyersRefreshKey} />}
         {activeSection === "customers" && activeView === "farm-owner-prospects" && isGlobalAdmin && <FarmOwnerProspects />}
         {activeSection === "customers" && activeView.startsWith("orders-") && <OrdersView status={activeView.replace("orders-", "")} orders={orders} loading={ordersLoading} error={ordersError} onRefresh={() => loadOrders(activeView.replace("orders-", ""))} />}

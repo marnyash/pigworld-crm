@@ -7,7 +7,7 @@ function registrationDate(value) {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString();
 }
 
-export function RegisteredBuyers({ refreshKey = 0 }) {
+export function RegisteredBuyers({ refreshKey = 0, canDelete = false }) {
   const [buyers, setBuyers] = useState([]);
   const [meta, setMeta] = useState({
     current_page: 1,
@@ -20,6 +20,7 @@ export function RegisteredBuyers({ refreshKey = 0 }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const [deletingBuyerId, setDeletingBuyerId] = useState(null);
 
   useEffect(() => {
     let active = true;
@@ -62,6 +63,27 @@ export function RegisteredBuyers({ refreshKey = 0 }) {
   const changeSearch = (value) => {
     setSearch(value);
     setPage(1);
+  };
+
+  const deleteBuyer = async (buyer) => {
+    if (!window.confirm(`Permanently delete ${buyer.name || "this buyer"}'s account? Existing inquiry records will be retained without a link to this account. This cannot be undone.`)) return;
+
+    setDeletingBuyerId(buyer.id);
+    setError("");
+    try {
+      await api.delete(`/crm/buyers/${buyer.id}`);
+      setBuyers((current) => current.filter((item) => item.id !== buyer.id));
+      setMeta((current) => ({ ...current, total: Math.max(0, current.total - 1) }));
+      if (buyers.length === 1 && page > 1) {
+        setPage((current) => current - 1);
+      } else {
+        setReload((current) => current + 1);
+      }
+    } catch (requestError) {
+      setError(requestError.response?.data?.message || "Unable to delete this buyer account.");
+    } finally {
+      setDeletingBuyerId(null);
+    }
   };
 
   return (
@@ -149,6 +171,7 @@ export function RegisteredBuyers({ refreshKey = 0 }) {
                   <th scope="col">Registered</th>
                   <th scope="col">Inquiries</th>
                   <th scope="col">Status</th>
+                  {canDelete && <th scope="col">Action</th>}
                 </tr>
               </thead>
               <tbody>
@@ -183,6 +206,18 @@ export function RegisteredBuyers({ refreshKey = 0 }) {
                         {buyer.status || "active"}
                       </span>
                     </td>
+                    {canDelete && (
+                      <td>
+                        <button
+                          className="danger-button"
+                          type="button"
+                          disabled={deletingBuyerId !== null}
+                          onClick={() => deleteBuyer(buyer)}
+                        >
+                          {deletingBuyerId === buyer.id ? "Deleting…" : "Delete"}
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

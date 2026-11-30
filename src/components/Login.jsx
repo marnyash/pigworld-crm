@@ -1,25 +1,65 @@
 import { useState } from "react";
 import "../auth-improvements.css";
 
-export function Login({ auth, setAuth, onSubmit, onVerifyOtp, onResendOtp, onForgotPassword, notice }) {
+export function Login({ auth, setAuth, onSubmit, onVerifyOtp, onResendOtp, onForgotPassword, onVerifyPasswordResetCode, onResetPassword, notice }) {
   const [showPassword, setShowPassword] = useState(false);
   const [forgotMode, setForgotMode] = useState(false);
-  const [resetSent, setResetSent] = useState(false);
+  const [resetStage, setResetStage] = useState("request");
+  const [resetCode, setResetCode] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [passwordConfirmation, setPasswordConfirmation] = useState("");
   const [sendingReset, setSendingReset] = useState(false);
+  const [verifyingResetCode, setVerifyingResetCode] = useState(false);
+  const [savingPassword, setSavingPassword] = useState(false);
   const [resendingOtp, setResendingOtp] = useState(false);
   const submit = async (event) => {
     if (!forgotMode) return onSubmit(event);
     event.preventDefault();
-    if (sendingReset || resetSent) return;
+    if (resetStage === "verify") return verifyResetCode();
+    if (resetStage === "password") return resetPassword(event);
+    if (resetStage !== "request") return;
+    if (sendingReset) return;
     setSendingReset(true);
     try {
       await onForgotPassword(auth.email);
-      setResetSent(true);
+      setResetStage("verify");
     } catch {
-      // The shared notice explains the delivery error; keep the form editable.
+      // Keep the address editable after a failed request.
     } finally {
       setSendingReset(false);
     }
+  };
+  const verifyResetCode = async () => {
+    if (verifyingResetCode || !/^\d{6}$/.test(resetCode)) return;
+    setVerifyingResetCode(true);
+    try {
+      await onVerifyPasswordResetCode(auth.email, resetCode);
+      setResetStage("password");
+    } catch {
+      // The shared notice explains the verification error.
+    } finally {
+      setVerifyingResetCode(false);
+    }
+  };
+  const resetPassword = async (event) => {
+    event.preventDefault();
+    if (savingPassword || !newPassword || newPassword !== passwordConfirmation) return;
+    setSavingPassword(true);
+    try {
+      await onResetPassword(auth.email, resetCode, newPassword, passwordConfirmation);
+      setResetStage("complete");
+    } catch {
+      // Keep the form editable after a failed reset.
+    } finally {
+      setSavingPassword(false);
+    }
+  };
+  const backToLogin = () => {
+    setForgotMode(false);
+    setResetStage("request");
+    setResetCode("");
+    setNewPassword("");
+    setPasswordConfirmation("");
   };
   const resendOtp = async () => {
     if (resendingOtp) return;
@@ -61,28 +101,84 @@ export function Login({ auth, setAuth, onSubmit, onVerifyOtp, onResendOtp, onFor
           <>
             <div>
               <div className="eyebrow">Account recovery</div>
-              <h2>Reset your password</h2>
-              <p className="muted-copy">Enter your account email and we’ll send a secure reset link.</p>
+              <h2>{resetStage === "verify" ? "Enter your reset code" : resetStage === "password" ? "Choose a new password" : resetStage === "complete" ? "Password updated" : "Reset your password"}</h2>
+              <p className="muted-copy">
+                {resetStage === "request" && "Enter your account email and we’ll send a six-digit reset code."}
+                {resetStage === "verify" && `Enter the six-digit code sent to ${auth.email}.`}
+                {resetStage === "password" && "Your code is verified. Choose a new password to finish."}
+                {resetStage === "complete" && "Your password has been updated. You can now sign in."}
+              </p>
             </div>
-            <label>
-              Account email
-              <input
-                type="email"
-                required
-                disabled={resetSent}
-                value={auth.email}
-                onChange={(event) => setAuth((current) => ({ ...current, email: event.target.value }))}
-                placeholder="you@example.com"
-              />
-            </label>
-            {resetSent ? (
-              <div className="notice success" role="status">Email has been sent. If this address is registered, a reset link is on its way.</div>
-            ) : (
-              <button className="primary-button" type="submit" disabled={sendingReset}>
-                {sendingReset ? "Sending…" : "Send reset link"}
-              </button>
+            {resetStage === "request" && (
+              <>
+                <label>
+                  Account email
+                  <input
+                    type="email"
+                    required
+                    value={auth.email}
+                    onChange={(event) => setAuth((current) => ({ ...current, email: event.target.value }))}
+                    placeholder="you@example.com"
+                  />
+                </label>
+                <button className="primary-button" type="submit" disabled={sendingReset}>
+                  {sendingReset ? "Sending…" : "Send reset code"}
+                </button>
+              </>
             )}
-            <button className="ghost-button" type="button" onClick={() => { setForgotMode(false); setResetSent(false); }}>
+            {resetStage === "verify" && (
+              <>
+                <label>
+                  Password reset code
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    pattern="[0-9]{6}"
+                    maxLength="6"
+                    required
+                    value={resetCode}
+                    onChange={(event) => setResetCode(event.target.value.replace(/\D/g, "").slice(0, 6))}
+                    placeholder="123456"
+                  />
+                </label>
+                <button className="primary-button" type="submit" disabled={verifyingResetCode || !/^\d{6}$/.test(resetCode)}>
+                  {verifyingResetCode ? "Verifying…" : "Verify code"}
+                </button>
+                <button className="ghost-button" type="button" disabled={sendingReset} onClick={async () => {
+                  setSendingReset(true);
+                  try {
+                    await onForgotPassword(auth.email);
+                    setResetCode("");
+                  } catch {
+                    // The shared notice explains the delivery error.
+                  } finally {
+                    setSendingReset(false);
+                  }
+                }}>
+                  {sendingReset ? "Sending…" : "Resend code"}
+                </button>
+              </>
+            )}
+            {resetStage === "password" && (
+              <>
+                <label>
+                  New password
+                  <input type="password" autoComplete="new-password" minLength="8" required value={newPassword} onChange={(event) => setNewPassword(event.target.value)} />
+                </label>
+                <label>
+                  Confirm new password
+                  <input type="password" autoComplete="new-password" minLength="8" required value={passwordConfirmation} onChange={(event) => setPasswordConfirmation(event.target.value)} />
+                </label>
+                <button className="primary-button" type="submit" disabled={savingPassword || newPassword.length < 8 || newPassword !== passwordConfirmation}>
+                  {savingPassword ? "Updating…" : "Update password"}
+                </button>
+              </>
+            )}
+            {resetStage === "complete" && (
+              <div className="notice success" role="status">Your password is ready. Sign in with your new password and verify your sign-in code.</div>
+            )}
+            <button className="ghost-button" type="button" onClick={backToLogin}>
               Back to sign in
             </button>
           </>

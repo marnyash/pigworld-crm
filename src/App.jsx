@@ -645,10 +645,45 @@ function App() {
   const requestPasswordReset = async (email) => {
     try {
       await api.post("/auth/forgot-password", { email });
-      showNotice("If that email is registered, a reset link has been sent.", "success");
+      showNotice("If that email is registered, a six-digit password reset code has been sent.", "success");
     } catch (error) {
-      const message = error.response?.data?.message || "Could not send the reset link. Please try again.";
+      const message = error.response?.data?.message || "Could not send the reset code. Please try again.";
       showNotice(message, "error");
+      throw error;
+    }
+  };
+  const verifyPasswordResetCode = async (email, code) => {
+    try {
+      await api.post("/auth/verify-password-reset-code", { email, code });
+      showNotice("Reset code verified. Choose a new password.", "success");
+    } catch (error) {
+      showNotice(
+        error.response?.data?.errors?.code?.[0] ||
+          error.response?.data?.message ||
+          "That code is invalid or expired. Request a new reset code.",
+        "error",
+      );
+      throw error;
+    }
+  };
+  const resetPassword = async (email, token, password, passwordConfirmation) => {
+    try {
+      const response = await api.post("/auth/reset-password", {
+        email,
+        token,
+        password,
+        password_confirmation: passwordConfirmation,
+      });
+      showNotice(response.data?.message || "Password updated. You can now sign in.", "success");
+    } catch (error) {
+      showNotice(
+        error.response?.data?.errors?.password?.[0] ||
+          error.response?.data?.errors?.code?.[0] ||
+          error.response?.data?.message ||
+          "Could not update your password. Please try again.",
+        "error",
+      );
+      throw error;
     }
   };
   const updateForm = (key, value) =>
@@ -1550,7 +1585,7 @@ function App() {
 
   if (!auth.token)
     return (
-      <Login auth={auth} setAuth={setAuth} onSubmit={login} onVerifyOtp={verifyLoginOtp} onResendOtp={resendLoginOtp} onForgotPassword={requestPasswordReset} notice={notice} />
+      <Login auth={auth} setAuth={setAuth} onSubmit={login} onVerifyOtp={verifyLoginOtp} onResendOtp={resendLoginOtp} onForgotPassword={requestPasswordReset} onVerifyPasswordResetCode={verifyPasswordResetCode} onResetPassword={resetPassword} notice={notice} />
     );
   return (
     <div className={`app-shell ${activeSection === "home" ? "home-shell" : ""}`}>

@@ -1286,7 +1286,10 @@ function App() {
   };
   const deleteDirectoryMember = async (member) => {
     const roleName = { farmOwner: "Farm owner", farmManager: "Farm manager", farmWorker: "Farm worker" }[member.role] || member.role || "Farm member";
-    if (!window.confirm(`Permanently delete ${member.name}'s ${roleName.toLowerCase()} account? This removes the account and all farm memberships. Existing farm records will be retained without a link to this account. This cannot be undone.`)) return;
+    const confirmation = member.role === "farmOwner"
+      ? `Delete ${member.name}'s farm-owner account and every farm they own? All farm-linked records, including animals, customers, financial and sales records, will be permanently deleted. Manager/worker accounts still linked to another farm will be preserved there. Central audit history will be retained. This cannot be undone.`
+      : `Remove ${member.name} from ${member.farm_name || "this farm"}? Their account will be deleted only if they are no longer linked to any other farm. This cannot be undone.`;
+    if (!window.confirm(confirmation)) return;
     try {
       await api.delete(member.farm_id
         ? `/farms/${member.farm_id}/members/${member.id}`
@@ -1308,9 +1311,21 @@ function App() {
         }),
       }));
       await loadDirectory();
-      showNotice(`${roleName} account deleted.`, "success");
+      showNotice(member.role === "farmOwner"
+        ? "Farm owner, owned farms, and farm records deleted."
+        : `${roleName} removed from the farm.`, "success");
     } catch (error) {
       showNotice(error.response?.data?.message || "Could not remove this farm member.", "error");
+    }
+  };
+  const deleteDirectoryFarm = async (farm) => {
+    if (!window.confirm(`Permanently delete ${farm.farm_name}'s farm and all linked records, including animals, customers, financial and sales records? Member accounts still linked to another farm will be preserved there. Central audit history will be retained. This cannot be undone.`)) return;
+    try {
+      await api.delete(`/crm/directory/farms/${farm.farm_id}`);
+      await loadDirectory();
+      showNotice("Farm and its farm records deleted.", "success");
+    } catch (error) {
+      showNotice(error.response?.data?.message || "Could not delete this farm.", "error");
     }
   };
   const deleteStaff = async (member) => {
@@ -1782,7 +1797,7 @@ function App() {
         {activeSection === "operations" && !["operations-records", "operations-herd"].includes(activeView) && <CrmFarmOperations key={farmId} view={activeView} farms={availableFarms} isGlobalAdmin={isGlobalAdmin} refreshKey={operationsRefreshKey} onRefresh={() => setOperationsRefreshKey((key) => key + 1)} />}
         {activeSection === "market" && <MarketListings key={activeView} view={activeView} refreshKey={marketRefreshKey} onRefresh={() => setMarketRefreshKey((key) => key + 1)} />}
         {activeSection === "tasks" && <div className="tasks-workspace"><FarmOperationsTasks key={farmId} tasks={farmTasks} members={farmMembers} loading={farmTasksLoading} error={farmTasksError} canManage={canManageFarmTasks} currentUserId={profile?.id} onRefresh={loadFarmTasks} onCreate={saveFarmTask} onToggle={updateFarmTaskStatus} onDelete={deleteFarmTask} /><TasksWorkspace tasks={globalTasks} staff={staff} loading={globalTasksLoading} error={globalTasksError} filters={taskFilters} setFilters={setTaskFilters} onRefresh={loadGlobalTasks} onToggle={updateGlobalTaskStatus} /></div>}
-        {activeSection === "customers" && ["farm-owners", "farm-managers", "farm-workers", "relationships"].includes(activeView) && <DirectoryView view={activeView} directory={directory} loading={directoryLoading} error={directoryError} onRefresh={loadDirectory} isAdmin={isAdmin || isGlobalAdmin} isGlobalAdmin={isGlobalAdmin} onDeleteMember={deleteDirectoryMember} />}
+        {activeSection === "customers" && ["farm-owners", "farm-managers", "farm-workers", "relationships"].includes(activeView) && <DirectoryView view={activeView} directory={directory} loading={directoryLoading} error={directoryError} onRefresh={loadDirectory} isAdmin={isAdmin || isGlobalAdmin} isGlobalAdmin={isGlobalAdmin} onDeleteMember={deleteDirectoryMember} onDeleteFarm={deleteDirectoryFarm} />}
         {activeSection === "customers" && activeView === "registered-buyers" && <RegisteredBuyers refreshKey={buyersRefreshKey} canDelete={isGlobalAdmin} />}
         {activeSection === "customers" && activeView === "farm-owner-prospects" && isGlobalAdmin && <FarmOwnerProspects />}
         {activeSection === "customers" && activeView.startsWith("orders-") && <OrdersView status={activeView.replace("orders-", "")} orders={orders} loading={ordersLoading} error={ordersError} onRefresh={() => loadOrders(activeView.replace("orders-", ""))} />}
